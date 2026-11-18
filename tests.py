@@ -1,4 +1,5 @@
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,9 @@ import t0pic as app_module
 
 
 class T0PicUpgradeTests(unittest.TestCase):
+    def test_python_311_or_newer_runtime(self):
+        self.assertGreaterEqual(sys.version_info[:2], (3, 11))
+
     def setUp(self):
         self.client = app_module.app.test_client()
 
