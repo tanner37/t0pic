@@ -7,7 +7,7 @@ import requests
 
 from flask import abort, Flask, request, redirect
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageSequence
 
 app = Flask(__name__)
 DATA_FOLDER = Path('data')
@@ -154,14 +154,39 @@ def new():
             abort(400)
 
         filename = nid + ext
-        pic.thumbnail([MAX_SIZE, MAX_SIZE], Image.Resampling.LANCZOS)
-        pic.save(DATA_FOLDER / filename)
+        output_path = DATA_FOLDER / filename
+        if pic.format == 'GIF' and getattr(pic, 'is_animated', False):
+            frames = []
+            durations = []
+            disposals = []
+            for frame in ImageSequence.Iterator(pic):
+                frame = frame.copy()
+                frame.thumbnail([MAX_SIZE, MAX_SIZE], Image.Resampling.LANCZOS)
+                frames.append(frame)
+                durations.append(frame.info.get('duration', 0))
+                disposals.append(getattr(pic, 'disposal_method', 0))
+
+            save_options = {
+                'save_all': True,
+                'append_images': frames[1:],
+                'duration': durations,
+            }
+            if 'loop' in pic.info:
+                save_options['loop'] = pic.info['loop']
+            if any(disposals):
+                save_options['disposal'] = disposals
+            frames[0].save(output_path, **save_options)
+            image_size = frames[0].size
+        else:
+            pic.thumbnail([MAX_SIZE, MAX_SIZE], Image.Resampling.LANCZOS)
+            pic.save(output_path)
+            image_size = pic.size
 
         print(f'Adding pic {nid}{ext}')
 
         url = f'{URL}/{nid}{ext}'
 
-        if pic.size != (300, 150):
+        if image_size != (300, 150):
             msg = 'New t0pic:\n\n' + url
             controller_message(msg)
 
