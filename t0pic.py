@@ -79,19 +79,35 @@ SEE ALSO
 def paste():
     return f"""
     window.addEventListener('paste', e => {{
-      const file = e.clipboardData.items[0].getAsFile();
-      const url = URL.createObjectURL(file);
-      const image = new Image();
-      image.src = url;
+      const clipboard = e.clipboardData;
+      if (!clipboard) return;
 
+      let file = null;
+      for (const item of clipboard.items || []) {{
+        if (item.kind !== 'file') continue;
+        const candidate = item.getAsFile();
+        if (candidate && candidate.type.startsWith('image/')) {{
+          file = candidate;
+          break;
+        }}
+      }}
+      if (!file) {{
+        file = Array.from(clipboard.files || []).find(f => f.type.startsWith('image/'));
+      }}
+      if (!file) return;
+
+      e.preventDefault();
       const form = new FormData();
-      form.append('{POST_PARAM}', file);
+      form.append('{POST_PARAM}', file, file.name || 'pasted-image');
       fetch('/', {{
           method: 'POST',
           body: form
         }})
-        .then(r => r.text())
-        .then(u => window.location = u)
+        .then(r => {{
+          if (!r.ok) throw new Error(`Upload failed (${{r.status}})`);
+          return r.text();
+        }})
+        .then(u => window.location = u.trim())
         .catch(e => alert(e.message));
     }});
 """
