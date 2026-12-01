@@ -127,7 +127,7 @@ def new():
 
         pic = request.files['pic']
 
-        if pic.mimetype not in ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream']:
+        if pic.mimetype not in ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/octet-stream']:
             print(f'Unsupported image format: {pic.mimetype}')
             abort(400)
 
@@ -150,13 +150,15 @@ def new():
             ext = '.gif'
         elif pic.format == 'WEBP':
             ext = '.webp'
+        elif pic.format == 'AVIF':
+            ext = '.avif'
         else:
             print(f'Unsupported image format: {pic.format}')
             abort(400)
 
         filename = nid + ext
         output_path = DATA_FOLDER / filename
-        if pic.format in ('GIF', 'WEBP') and getattr(pic, 'is_animated', False):
+        if pic.format in ('GIF', 'WEBP', 'AVIF') and getattr(pic, 'is_animated', False):
             frames = []
             durations = []
             disposals = []

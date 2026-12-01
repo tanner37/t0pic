@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image, WebPImagePlugin, features
+from PIL import AvifImagePlugin, Image, WebPImagePlugin, features
 
 import t0pic as app_module
 
@@ -13,6 +13,12 @@ import t0pic as app_module
 class T0PicUpgradeTests(unittest.TestCase):
     def test_python_311_or_newer_runtime(self):
         self.assertGreaterEqual(sys.version_info[:2], (3, 11))
+
+    def test_pillow_avif_support_is_required(self):
+        self.assertTrue(
+            features.check('avif'),
+            'Pillow must be built with AVIF support for AVIF uploads',
+        )
 
     def setUp(self):
         self.client = app_module.app.test_client()
@@ -62,6 +68,74 @@ class T0PicUpgradeTests(unittest.TestCase):
                 durations = []
                 for frame_number in range(uploaded.n_frames):
                     uploaded.seek(frame_number)
+                    durations.append(uploaded.info['duration'])
+                self.assertEqual(durations, [80, 120])
+            notify.assert_called_once()
+
+    @unittest.skipUnless(features.check('avif'), 'Pillow AVIF support is unavailable')
+    def test_avif_upload_resizes_and_saves_as_avif(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            image_stream = io.BytesIO()
+            Image.new('RGB', (2000, 1000), 'red').save(image_stream, format='AVIF')
+            image_stream.seek(0)
+
+            with patch.object(app_module, 'DATA_FOLDER', data_dir), \
+                    patch.object(app_module, 'controller_message') as notify:
+                response = self.client.post(
+                    '/',
+                    data={'pic': (image_stream, 'large.avif')},
+                    content_type='multipart/form-data',
+                )
+
+            self.assertEqual(response.status_code, 200)
+            saved = list(data_dir.glob('*.avif'))
+            self.assertEqual(len(saved), 1)
+            with Image.open(saved[0]) as uploaded:
+                self.assertEqual(uploaded.format, 'AVIF')
+                self.assertEqual(uploaded.size, (1920, 960))
+            notify.assert_called_once()
+
+    @unittest.skipUnless(
+        features.check('avif') and hasattr(AvifImagePlugin._avif, 'AvifEncoder'),
+        'Pillow animated AVIF support is unavailable',
+    )
+    def test_animated_avif_upload_preserves_frames_and_timing(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            image_stream = io.BytesIO()
+            frames = [
+                Image.new('RGB', (2000, 1000), color)
+                for color in ('red', 'blue')
+            ]
+            frames[0].save(
+                image_stream,
+                format='AVIF',
+                save_all=True,
+                append_images=frames[1:],
+                duration=[80, 120],
+                quality=80,
+            )
+            image_stream.seek(0)
+
+            with patch.object(app_module, 'DATA_FOLDER', data_dir), \
+                    patch.object(app_module, 'controller_message') as notify:
+                response = self.client.post(
+                    '/',
+                    data={'pic': (image_stream, 'animated.avif')},
+                    content_type='multipart/form-data',
+                )
+
+            self.assertEqual(response.status_code, 200)
+            saved = list(data_dir.glob('*.avif'))
+            self.assertEqual(len(saved), 1)
+            with Image.open(saved[0]) as uploaded:
+                self.assertEqual(uploaded.n_frames, 2)
+                self.assertEqual(uploaded.size, (1920, 960))
+                durations = []
+                for frame_number in range(uploaded.n_frames):
+                    uploaded.seek(frame_number)
+                    uploaded.load()
                     durations.append(uploaded.info['duration'])
                 self.assertEqual(durations, [80, 120])
             notify.assert_called_once()
