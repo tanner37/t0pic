@@ -128,7 +128,7 @@ def new():
 
         pic = request.files['pic']
 
-        if pic.mimetype not in ['image/png', 'image/jpeg', 'image/gif', 'application/octet-stream']:
+        if pic.mimetype not in ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream']:
             print(f'Unsupported image format: {pic.mimetype}')
             abort(400)
 
@@ -149,13 +149,15 @@ def new():
             ext = '.jpg'
         elif pic.format == 'GIF':
             ext = '.gif'
+        elif pic.format == 'WEBP':
+            ext = '.webp'
         else:
             print(f'Unsupported image format: {pic.format}')
             abort(400)
 
         filename = nid + ext
         output_path = DATA_FOLDER / filename
-        if pic.format == 'GIF' and getattr(pic, 'is_animated', False):
+        if pic.format in ('GIF', 'WEBP') and getattr(pic, 'is_animated', False):
             frames = []
             durations = []
             disposals = []
@@ -173,7 +175,9 @@ def new():
             }
             if 'loop' in pic.info:
                 save_options['loop'] = pic.info['loop']
-            if any(disposals):
+            if pic.format == 'WEBP' and 'background' in pic.info:
+                save_options['background'] = pic.info['background']
+            if pic.format == 'GIF' and any(disposals):
                 save_options['disposal'] = disposals
             frames[0].save(output_path, **save_options)
             image_size = frames[0].size
