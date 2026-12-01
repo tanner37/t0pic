@@ -68,8 +68,7 @@ EXAMPLES
     Now you can pipe directly into {POST_PARAM}!
 
 SOURCE CODE
-    https://txt.t0.vc/CQQE
-    nginx config: https://txt.t0.vc/ZKEH
+    https://github.com/tanner37/t0pic
 
 SEE ALSO
     https://txt.t0.vc
