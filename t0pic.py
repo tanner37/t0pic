@@ -141,6 +141,11 @@ def new():
             nid = new_id()
 
         pic = Image.open(pic.stream)
+        original_width, original_height = pic.size
+        print(f'Image dimensions before resize: {original_width}x{original_height}')
+
+        if pic.size == (999, 999):
+            return 'Please stop uploading these screenshots', 400
 
         if pic.format == 'PNG':
             ext = '.png'

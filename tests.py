@@ -1,5 +1,6 @@
 import io
 import sys
+from contextlib import redirect_stdout
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,29 @@ class T0PicUpgradeTests(unittest.TestCase):
     def test_upload_form_and_missing_file_validation(self):
         self.assertIn(b't0pic', self.client.get('/').data)
         self.assertEqual(self.client.post('/').status_code, 400)
+
+    def test_999_square_image_is_rejected_with_message(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            image_stream = io.BytesIO()
+            Image.new('RGB', (999, 999), 'red').save(image_stream, format='PNG')
+            image_stream.seek(0)
+
+            with patch.object(app_module, 'DATA_FOLDER', data_dir), \
+                    patch.object(app_module, 'controller_message') as notify:
+                response = self.client.post(
+                    '/',
+                    data={'pic': (image_stream, 'screenshot.png')},
+                    content_type='multipart/form-data',
+                )
+
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(
+                response.get_data(as_text=True),
+                'Please stop uploading these screenshots',
+            )
+            self.assertEqual(list(data_dir.iterdir()), [])
+            notify.assert_not_called()
 
     def test_animated_gif_upload_preserves_frames_and_timing(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -218,7 +242,9 @@ class T0PicUpgradeTests(unittest.TestCase):
             Image.new('RGB', (2400, 1200), 'red').save(image_stream, format='PNG')
             image_stream.seek(0)
 
-            with patch.object(app_module, 'controller_message') as notify:
+            output = io.StringIO()
+            with patch.object(app_module, 'controller_message') as notify, \
+                    redirect_stdout(output):
                 response = self.client.post(
                     '/',
                     data={'pic': (image_stream, 'large.png')},
@@ -226,6 +252,7 @@ class T0PicUpgradeTests(unittest.TestCase):
                 )
 
             self.assertEqual(response.status_code, 200)
+            self.assertIn('Image dimensions before resize: 2400x1200', output.getvalue())
             saved = list(data_dir.glob('*.png'))
             self.assertEqual(len(saved), 1)
             with Image.open(saved[0]) as uploaded:
